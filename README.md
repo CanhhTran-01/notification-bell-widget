@@ -1,32 +1,95 @@
-# React + TypeScript + Vite
+# Notification Bell Widget
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Thư viện React cho chuông thông báo của Notification Service, kèm demo Vite. Widget gọi riêng các API user `/api/v1/users/notifications/**`; trang quản trị và publisher thuộc project khác.
 
-Currently, two official plugins are available:
+## Chạy demo
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Yêu cầu Node.js 20.19+ hoặc 22.12+ và Notification Service chạy tại `http://localhost:8081`.
 
-## React Compiler
+```bash
+npm ci
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Mở `http://localhost:5173`. Demo mặc định dùng `recipientId=demo-user` và `apiBaseUrl=/api/v1`. Vite proxy `/api` sang Notification Service tại cổng 8081, gồm cả kết nối SSE. Có thể đổi ID, API base URL và theme ngay trên trang. Nếu backend chưa chạy, widget hiển thị lỗi và nút thử lại; dữ liệu thông báo phải được tạo từ producer/test backend.
 
-## Expanding the Oxlint configuration
+Để thử mọi thao tác khi chưa có backend, mở hai terminal:
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+```bash
+npm run mock:api
+npm run dev:mock
+```
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+Mock chạy tại `127.0.0.1:8081` với 23 thông báo mẫu cho `demo-user`, còn Vite vẫn phục vụ demo trên cổng 5173 (hoặc cổng kế tiếp nếu bận). Vì mock và Notification Service thật cùng dùng cổng 8081, hãy dừng service thật trước khi chạy mock. Có thể phát thêm một thông báo SSE bằng `curl -X POST http://127.0.0.1:8081/mock/emit`. Mock chỉ phục vụ phát triển demo; widget không gọi endpoint `/mock/emit`.
+
+```bash
+npm run build
+npm run lint
+```
+
+`build:lib` tạo `dist/index.js`, `dist/index.cjs`, `dist/styles.css` và khai báo kiểu trong `dist/types/`. `build:demo` tạo `dist-demo/`. `npm run preview` xem bản demo đã build.
+
+## Cài vào ứng dụng React khác
+
+Package có tên `notification-bell-widget`, version hiện tại `0.1.0`. React/React DOM 18.2+ hoặc 19 là peer dependencies; ứng dụng chủ phải cài chúng. Repo GitHub là `CanhhTran-01/notification-bell-widget`. Sau khi commit bản phát hành và tạo tag `v0.1.0`, cài cố định tag:
+
+```bash
+npm install "github:CanhhTran-01/notification-bell-widget#v0.1.0"
+```
+
+Có thể thay tag bằng **commit hash đầy đủ của bản phát hành** để ghim chính xác một revision. Tag trên là quy trình phát hành dự kiến; chưa có thao tác tạo tag hoặc push trong lần triển khai này. Khi cài từ Git, script `prepare` build thư viện từ source, vì vậy môi trường cài đặt cần Node.js và quyền truy cập repo; `npm` cài dev dependencies phục vụ build trong bước chuẩn bị này. Không cần copy source/demo sang host.
+
+```tsx
+import { NotificationProvider, NotificationBell } from 'notification-bell-widget'
+import 'notification-bell-widget/styles.css'
+
+function Header({ currentUser, navigate }: {
+  currentUser: { id: string }
+  navigate: (path: string) => void
+}) {
+  function handleNotificationNavigation(action: { type: string; params?: Record<string, unknown> }) {
+    if (action.type !== 'OPEN_COURSE') return
+    const courseId = action.params?.courseId
+    if (typeof courseId !== 'string' || !courseId) return
+    navigate(`/courses/${encodeURIComponent(courseId)}`)
   }
+
+  return <NotificationProvider
+    apiBaseUrl="/api/v1"
+    recipientId={currentUser.id}
+    theme="light"
+    onNavigate={handleNotificationNavigation}
+  >
+    <NotificationBell />
+  </NotificationProvider>
 }
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+`onNavigate(action)` là callback chạy trong FE của host. Widget đánh dấu mục đã đọc rồi chuyển `payload.action` có `type` hợp lệ cho callback. Host quyết định route hoặc modal và kiểm tra `params`; callback không được gửi cho backend. Nếu không có action/callback hoặc host chưa hỗ trợ `type`, thông báo vẫn hiển thị và được đánh dấu đã đọc, không tự điều hướng. `theme` nhận `light` hoặc `dark` (mặc định `light`). CSS dùng prefix `nbw-` và chỉ áp dụng bên trong widget.
+
+### API và proxy
+
+`apiBaseUrl` là prefix chung, ví dụ `/api/v1`; widget tự nối `/users/notifications`. Host nên proxy `/api` tới Notification Service để REST và SSE cùng origin, vì REST backend hiện chưa bật CORS chung. Ví dụ Vite:
+
+```ts
+server: {
+  proxy: {
+    '/api': {
+      target: 'http://localhost:8081',
+      changeOrigin: true,
+      timeout: 0,
+      proxyTimeout: 0,
+    },
+  },
+}
+```
+
+Widget lấy badge bằng unread-count; khung chuông lấy trang 0, 8 mục; popup lấy 20 mục/trang và dùng số trang bắt đầu từ 0. Bộ lọc Chưa đọc gửi `isRead=false`. Đọc một mục và đọc tất cả đều dùng `PUT` trả `204`, sau đó tải lại badge và danh sách từ đầu. SSE chỉ lắng nghe `notification`, bỏ qua `ping`, và đồng bộ qua HTTP khi reconnect. Đổi `recipientId` hoặc unmount sẽ đóng stream cũ.
+
+Backend hiện không có auth cho các API demo và chỉ giữ **một SSE connection cho mỗi recipient trong một tiến trình**. Nhiều tab/ứng dụng cùng ID có thể thay stream của nhau. Reverse proxy production cần hỗ trợ stream lâu dài và tắt buffering. Dữ liệu thời gian `LocalDateTime` không có timezone; browser hiển thị theo giờ local. Quyền xem nội dung mà action dẫn tới thuộc host.
+
+## Phát hành phiên bản mới
+
+1. Tăng `version` trong `package.json` và cập nhật lockfile; chạy `npm ci`, `npm run build`, `npm run lint` và thử demo với backend.
+2. Commit source/lockfile/README, tạo và đẩy tag cùng version, ví dụ `v0.1.0`. Chỉ thực hiện thao tác Git/publish khi đã được yêu cầu.
+3. Trong mỗi host, đổi Git ref sang tag/commit mới, chạy `npm install` để cập nhật lockfile, sau đó build và triển khai lại host. Push repo widget không tự cập nhật dependency đã cài.
