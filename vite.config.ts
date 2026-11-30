@@ -4,6 +4,8 @@ import { defineConfig, loadEnv } from 'vite'
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
+    port: 5175,
+    strictPort: true,
     proxy: {
       '/api': {
         target: loadEnv(mode, process.cwd(), 'VITE_').VITE_API_PROXY_TARGET || 'http://localhost:8081',

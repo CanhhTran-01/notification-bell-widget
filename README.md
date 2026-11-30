@@ -166,7 +166,7 @@ npm ci
 npm run dev
 ```
 
-Mở `http://localhost:5173` (hoặc cổng Vite thông báo). Demo mặc định dùng `recipientId=demo-user`, `apiBaseUrl=/api/v1`; có thể thay cả hai ngay trên trang. Demo chỉ **hiển thị route dự kiến**, không chuyển tới trang khóa học thật vì repo này không chứa trang đó. Nút Sáng/Tối chỉ là điều khiển của demo, host tự chọn `theme` khi nhúng. Nếu backend chưa chạy, widget hiển thị lỗi và cho phép thử lại.
+Mở `http://localhost:5175`. Demo mặc định dùng `recipientId=demo-user`, `apiBaseUrl=/api/v1`; có thể thay cả hai ngay trên trang. Demo chỉ **hiển thị route dự kiến**, không chuyển tới trang khóa học thật vì repo này không chứa trang đó. Nút Sáng/Tối chỉ là điều khiển của demo, host tự chọn `theme` khi nhúng. Nếu backend chưa chạy, widget hiển thị lỗi và cho phép thử lại.
 
 Để thử khi chưa có Notification Service, mở hai terminal:
 

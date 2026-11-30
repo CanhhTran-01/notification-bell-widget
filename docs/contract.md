@@ -2,7 +2,7 @@
 
 ## Kết nối
 
-BE mặc định tại `http://localhost:8081`. Các ví dụ HTTP dùng địa chỉ này; thay bằng URL của môi trường tích hợp nếu profile/env ghi đè cổng. Project widget có thể chạy cổng `5173`. Đây là bộ tài liệu độc lập để copy sang project widget.
+BE mặc định tại `http://localhost:8081`. Các ví dụ HTTP dùng địa chỉ này; thay bằng URL của môi trường tích hợp nếu profile/env ghi đè cổng. Project widget chạy cổng `5175`. Đây là bộ tài liệu độc lập để copy sang project widget.
 
 REST hiện chưa có cấu hình CORS chung. Cách chạy dev đơn giản là cấu hình proxy `/api` về BE trong **từng project FE**, rồi gọi URL tương đối, kể cả SSE. Với Vite, ví dụ cấu hình `server.proxy`:
 
