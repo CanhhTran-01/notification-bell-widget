@@ -4,11 +4,17 @@ const port = Number(process.env.MOCK_API_PORT || 8081)
 const prefix = '/api/v1/users/notifications/'
 const subscribers = new Map()
 const localDateTime = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
+const eventTypes = [
+  'GLOBAL', 'WELCOME', 'EMAIL_VERIFICATION', 'PASSWORD_RESET', 'PASSWORD_CHANGED',
+  'ACCOUNT_LOCKED', 'ACCOUNT_UNLOCKED', 'NEW_DEVICE_LOGIN', 'OTP', 'ACCOUNT_DELETED',
+  'SYSTEM_ANNOUNCEMENT', 'MAINTENANCE_NOTICE', 'ADMISSION_UPDATE',
+  'COURSE_REGISTRATION_OPEN', 'EXAM_SCORE_UPDATED', 'ACADEMIC_WARNING',
+]
 const notifications = Array.from({ length: 23 }, (_, index) => ({
   id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-  eventType: index === 0 ? 'ORDER_CONFIRMED' : 'WELCOME',
+  eventType: index === 0 ? 'COURSE_REGISTRATION_OPEN' : eventTypes[index % eventTypes.length],
   isRead: index >= 3,
-  payload: {
+  payload: index === 4 ? {} : index === 5 ? null : {
     title: index === 0 ? 'Khóa học của bạn' : index === 1 ? 'Chào mừng bạn!' : `Thông báo số ${index + 1}`,
     message: index === 0 ? 'Bạn đã được ghi danh vào khóa học Java.' : 'Nội dung thông báo dành cho bạn trong ứng dụng.',
     ...(index === 0 ? { action: { type: 'OPEN_COURSE', params: { courseId: 'course-123' } } } : {}),
@@ -18,9 +24,9 @@ const notifications = Array.from({ length: 23 }, (_, index) => ({
   readAt: null,
 }))
 
-function json(response, data, status = 200) {
+function json(response, data, status = 200, code = status, message = status < 400 ? 'Success' : `HTTP ${status}`) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
-  response.end(JSON.stringify({ success: status < 400, code: status, message: status < 400 ? 'Success' : 'Request failed', data }))
+  response.end(JSON.stringify({ success: status < 400, code, message, data }))
 }
 
 function getBox(recipientId) {
@@ -70,7 +76,10 @@ const server = createServer((request, response) => {
     const pageNumber = Number(url.searchParams.get('pageNumber') || 0)
     const pageSize = Number(url.searchParams.get('pageSize') || 5)
     if (!Number.isInteger(pageNumber) || pageNumber < 0 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
-      json(response, null, 400)
+      const message = !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100
+        ? 'pageSize: must be greater than or equal to 1 and less than or equal to 100'
+        : 'pageNumber: must be greater than or equal to 0'
+      json(response, null, 400, 1001, message)
       return
     }
     const box = getBox(path[0])
@@ -90,8 +99,12 @@ const server = createServer((request, response) => {
   }
 
   if (request.method === 'PUT' && path.length === 3 && path[2] === 'read') {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path[0])) {
+      json(response, null, 400, 1001, 'notificationId: phải là UUID hợp lệ')
+      return
+    }
     const item = getBox(path[1]).find((entry) => entry.id === path[0])
-    if (!item) { json(response, null, 404); return }
+    if (!item) { json(response, null, 404, 2002, 'Không tìm thấy notification'); return }
     if (!item.isRead) { item.isRead = true; item.readAt = localDateTime(new Date()) }
     response.writeHead(204).end()
     return

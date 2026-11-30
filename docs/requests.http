@@ -1,0 +1,34 @@
+@baseUrl = http://localhost:8081
+@recipientId = demo-user
+@notificationId = 9ae98908-edf1-40d4-b41d-0ebcb237f160
+
+### Khung chuông: 8 thông báo, chưa đọc trước
+GET {{baseUrl}}/api/v1/users/notifications/{{recipientId}}?pageNumber=0&pageSize=8
+
+### Popup: trang đầu các thông báo chưa đọc
+GET {{baseUrl}}/api/v1/users/notifications/{{recipientId}}?isRead=false&pageNumber=0&pageSize=20
+
+### Popup: trang tiếp theo của lịch sử đầy đủ
+GET {{baseUrl}}/api/v1/users/notifications/{{recipientId}}?pageNumber=1&pageSize=20
+
+### Badge
+GET {{baseUrl}}/api/v1/users/notifications/{{recipientId}}/unread-count
+
+### Đánh dấu một thông báo đã đọc, trả 204
+PUT {{baseUrl}}/api/v1/users/notifications/{{notificationId}}/{{recipientId}}/read
+
+### Đánh dấu toàn bộ hộp thông báo đã đọc, trả 204
+PUT {{baseUrl}}/api/v1/users/notifications/{{recipientId}}/read-all
+
+### Stream realtime (kết nối mở lâu dài)
+GET {{baseUrl}}/api/v1/users/notifications/stream/subscribe/{{recipientId}}
+Accept: text/event-stream
+
+### Lỗi query: 400 / 1001, message nêu pageSize; một toast có ngữ cảnh tải lịch sử
+GET {{baseUrl}}/api/v1/users/notifications/{{recipientId}}?pageNumber=0&pageSize=0
+
+### Lỗi UUID: 400 / 1001, message nêu notificationId phải là UUID
+PUT {{baseUrl}}/api/v1/users/notifications/not-a-uuid/{{recipientId}}/read
+
+### Thông báo không có trong hộp hiện tại: 404 / 2002 nếu UUID này không tồn tại
+PUT {{baseUrl}}/api/v1/users/notifications/00000000-0000-0000-0000-000000000000/{{recipientId}}/read

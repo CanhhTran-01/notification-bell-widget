@@ -6,14 +6,14 @@ export interface NotificationContextValue {
   recipientId: string
   theme: NotificationTheme
   onNavigate?: (action: NotificationAction) => void | Promise<void>
-  unreadCount: number
+  unreadCount: number | null
   countStatus: 'idle' | 'loading' | 'success' | 'error'
-  countError: string | null
   streamStatus: 'idle' | 'connecting' | 'live' | 'reconnecting' | 'unsupported'
   revision: number
   refresh: () => void
   markRead: (notificationId: string) => Promise<void>
   markAllRead: () => Promise<void>
+  reportError: (error: unknown, operation: string, group?: string) => void
 }
 
 export const NotificationContext = createContext<NotificationContextValue | null>(null)

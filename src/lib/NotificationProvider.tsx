@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getUnreadCount, markAllNotificationsRead, markNotificationRead, streamUrl } from './api'
 import { NotificationContext } from './context'
 import type { NotificationContextValue } from './context'
+import { formatNotificationError, isAbortError, normalizeError } from './errors'
+import { Toaster } from './Toaster'
+import type { ToastItem } from './Toaster'
 import type { NotificationProviderProps } from './types'
 
 interface BadgeState {
   key: string
-  count: number
+  count: number | null
   status: NotificationContextValue['countStatus']
-  error: string | null
 }
 
 interface StreamState {
@@ -25,14 +27,47 @@ function initialStreamStatus(recipientId: string): StreamState['status'] {
   return !recipientId ? 'idle' : typeof EventSource === 'undefined' ? 'unsupported' : 'connecting'
 }
 
-export function NotificationProvider({ apiBaseUrl: baseUrl, recipientId: userId, theme = 'light', onNavigate, children }: NotificationProviderProps) {
+export function NotificationProvider(props: NotificationProviderProps) {
+  const key = `${props.apiBaseUrl.trim().replace(/\/+$/, '')}\u0000${props.recipientId.trim()}`
+  return <NotificationProviderSession key={key} {...props} />
+}
+
+function NotificationProviderSession({ apiBaseUrl: baseUrl, recipientId: userId, theme = 'light', onNavigate, onError, children }: NotificationProviderProps) {
   const apiBaseUrl = baseUrl.trim().replace(/\/+$/, '')
   const recipientId = userId.trim()
   const sessionKey = `${apiBaseUrl}\u0000${recipientId}`
-  const [badge, setBadge] = useState<BadgeState>({ key: sessionKey, count: 0, status: recipientId ? 'loading' : 'idle', error: null })
+  const [badge, setBadge] = useState<BadgeState>({ key: sessionKey, count: null, status: recipientId ? 'loading' : 'idle' })
   const [stream, setStream] = useState<StreamState>({ key: sessionKey, status: initialStreamStatus(recipientId) })
   const [revisionState, setRevisionState] = useState<RevisionState>({ key: sessionKey, value: 0 })
+  const [toasts, setToasts] = useState<ToastItem[]>([])
+  const nextToastId = useRef(0)
+  const recentErrors = useRef(new Map<string, number>())
+  const onErrorRef = useRef(onError)
+  const sessionRef = useRef(sessionKey)
+  const aliveRef = useRef(false)
   const refreshRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    aliveRef.current = true
+    return () => { aliveRef.current = false }
+  }, [])
+  useEffect(() => { onErrorRef.current = onError }, [onError])
+  useEffect(() => { sessionRef.current = sessionKey }, [sessionKey])
+
+  const dismissToast = useCallback((id: number) => setToasts((items) => items.filter((item) => item.id !== id)), [])
+  const reportError = useCallback((error: unknown, operation: string, group?: string) => {
+    if (!aliveRef.current || isAbortError(error)) return
+    const normalized = normalizeError(error, operation)
+    const now = Date.now()
+    const key = JSON.stringify([group || operation, normalized.httpStatus, normalized.code, normalized.message])
+    for (const [previousKey, timestamp] of recentErrors.current) {
+      if (now - timestamp >= 5000) recentErrors.current.delete(previousKey)
+    }
+    if (recentErrors.current.has(key)) return
+    recentErrors.current.set(key, now)
+    if (onErrorRef.current) { onErrorRef.current(normalized); return }
+    const presentation = formatNotificationError(normalized)
+    setToasts((items) => [...items, { id: ++nextToastId.current, ...presentation }].slice(-3))
+  }, [])
 
   useEffect(() => {
     if (!recipientId) {
@@ -42,7 +77,12 @@ export function NotificationProvider({ apiBaseUrl: baseUrl, recipientId: userId,
 
     let active = true
     let openedOnce = false
+    let hadStreamError = false
+    let reportedOutage = false
     let countController: AbortController | null = null
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
+    let source: EventSource | null = null
 
     function refreshSession() {
       countController?.abort()
@@ -50,22 +90,21 @@ export function NotificationProvider({ apiBaseUrl: baseUrl, recipientId: userId,
       const signal = countController.signal
       setBadge((previous) => ({
         key: sessionKey,
-        count: previous.key === sessionKey ? previous.count : 0,
-        status: previous.key === sessionKey && previous.status === 'success' ? 'success' : 'loading',
-        error: null,
+        count: previous.key === sessionKey ? previous.count : null,
+        status: previous.key === sessionKey && previous.count !== null ? 'success' : 'loading',
       }))
       setRevisionState((previous) => ({ key: sessionKey, value: previous.key === sessionKey ? previous.value + 1 : 1 }))
       void getUnreadCount(apiBaseUrl, recipientId, signal).then((count) => {
         if (!active || signal.aborted) return
-        setBadge({ key: sessionKey, count, status: 'success', error: null })
+        setBadge({ key: sessionKey, count, status: 'success' })
       }).catch((error: unknown) => {
         if (!active || signal.aborted) return
         setBadge((previous) => ({
           key: sessionKey,
-          count: previous.key === sessionKey ? previous.count : 0,
+          count: previous.key === sessionKey ? previous.count : null,
           status: 'error',
-          error: error instanceof Error ? error.message : 'Không thể tải số thông báo chưa đọc.',
         }))
+        reportError(error, 'Đồng bộ thông báo', 'refresh')
       })
     }
 
@@ -80,50 +119,73 @@ export function NotificationProvider({ apiBaseUrl: baseUrl, recipientId: userId,
       }
     }
 
-    const stream = new EventSource(streamUrl(apiBaseUrl, recipientId))
-    stream.onopen = () => {
+    function connectStream() {
       if (!active) return
-      setStream({ key: sessionKey, status: 'live' })
-      if (openedOnce) refreshSession() // SSE has no replay, so recheck HTTP after reconnect.
-      openedOnce = true
+      const current = new EventSource(streamUrl(apiBaseUrl, recipientId))
+      source = current
+      current.onopen = () => {
+        if (!active || source !== current) return
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
+        reportedOutage = false
+        setStream({ key: sessionKey, status: 'live' })
+        if (openedOnce || hadStreamError) refreshSession() // The server does not replay missed events.
+        openedOnce = true
+        hadStreamError = false
+      }
+      current.onerror = () => {
+        if (!active || source !== current) return
+        hadStreamError = true
+        setStream({ key: sessionKey, status: 'reconnecting' })
+        if (!reconnectTimer && !reportedOutage) reconnectTimer = setTimeout(() => {
+          reconnectTimer = null
+          if (active && source?.readyState !== EventSource.OPEN) {
+            reportedOutage = true
+            reportError(new Error('Kết nối thông báo trực tiếp bị gián đoạn.'), 'Kết nối thông báo trực tiếp', 'stream')
+          }
+        }, 15_000)
+        if (current.readyState === EventSource.CLOSED && !retryTimer) {
+          current.close()
+          retryTimer = setTimeout(() => { retryTimer = null; connectStream() }, 3000)
+        }
+      }
+      current.addEventListener('notification', () => { if (active && source === current) refreshSession() })
+      // The ping heartbeat is deliberately ignored.
     }
-    stream.onerror = () => {
-      if (active) setStream({ key: sessionKey, status: 'reconnecting' })
-    }
-    stream.addEventListener('notification', () => {
-      if (active) refreshSession()
-    })
-    // `ping` is deliberately ignored: it is only a heartbeat.
+
+    connectStream()
 
     return () => {
       active = false
       countController?.abort()
-      stream.close()
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      if (retryTimer) clearTimeout(retryTimer)
+      source?.close()
       refreshRef.current = () => {}
     }
-  }, [apiBaseUrl, recipientId, sessionKey])
+  }, [apiBaseUrl, recipientId, sessionKey, reportError])
 
   const refresh = useCallback(() => refreshRef.current(), [])
   const markRead = useCallback(async (notificationId: string) => {
     await markNotificationRead(apiBaseUrl, recipientId, notificationId)
-    refresh()
-  }, [apiBaseUrl, recipientId, refresh])
+    if (!aliveRef.current) throw new DOMException('Notification session ended', 'AbortError')
+    if (sessionRef.current === sessionKey) refresh()
+  }, [apiBaseUrl, recipientId, refresh, sessionKey])
   const markAllRead = useCallback(async () => {
     await markAllNotificationsRead(apiBaseUrl, recipientId)
-    refresh()
-  }, [apiBaseUrl, recipientId, refresh])
+    if (!aliveRef.current) throw new DOMException('Notification session ended', 'AbortError')
+    if (sessionRef.current === sessionKey) refresh()
+  }, [apiBaseUrl, recipientId, refresh, sessionKey])
 
-  const currentBadge = badge.key === sessionKey ? badge : { count: 0, status: recipientId ? 'loading' as const : 'idle' as const, error: null }
+  const currentBadge = badge.key === sessionKey ? badge : { count: null, status: recipientId ? 'loading' as const : 'idle' as const }
   const currentStream = stream.key === sessionKey ? stream.status : initialStreamStatus(recipientId)
   const revision = revisionState.key === sessionKey ? revisionState.value : 0
 
-  return (
-    <NotificationContext.Provider value={{
-      apiBaseUrl, recipientId, theme, onNavigate,
-      unreadCount: currentBadge.count, countStatus: currentBadge.status, countError: currentBadge.error,
-      streamStatus: currentStream, revision, refresh, markRead, markAllRead,
-    }}>
-      {children}
-    </NotificationContext.Provider>
-  )
+  return <NotificationContext.Provider value={{
+    apiBaseUrl, recipientId, theme, onNavigate,
+    unreadCount: currentBadge.count, countStatus: currentBadge.status,
+    streamStatus: currentStream, revision, refresh, markRead, markAllRead, reportError,
+  }}>
+    {children}
+    {!onError && <Toaster toasts={toasts} theme={theme} onClose={dismissToast} />}
+  </NotificationContext.Provider>
 }

@@ -50,6 +50,7 @@
 .nbw-popover-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; padding: 13px 18px 9px; }
 .nbw-popover h2, .nbw-dialog h2 { margin: 0; color: var(--nbw-text); font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -.025em; }
 .nbw-count-pill { flex: none; color: var(--nbw-muted); font-size: 11px; font-weight: 500; }
+.nbw-count-retry { margin-left: 6px; padding: 0; border: 0; background: transparent; color: var(--nbw-accent); font-size: inherit; font-weight: 700; text-decoration: underline; }
 .nbw-popover-tools { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 51px; padding: 0 18px 10px; border-bottom: 1px solid var(--nbw-border); }
 .nbw-tabs { display: inline-flex; gap: 4px; }
 .nbw-tabs button { min-height: 30px; padding: 5px 11px; border: 0; border-radius: 16px; background: transparent; color: var(--nbw-muted); font-size: 12px; font-weight: 600; white-space: nowrap; transition: background-color .2s ease, color .2s ease, transform .16s ease; }
@@ -85,10 +86,16 @@
 .nbw-history-link:hover { background: var(--nbw-surface); }
 .nbw-history-link svg { width: 14px; height: 14px; transition: transform .18s ease; }
 .nbw-history-link:hover svg { transform: translateX(3px); }
-.nbw-inline-error, .nbw-stream-note { flex: none; padding: 8px 18px; border-bottom: 1px solid var(--nbw-border); background: var(--nbw-surface); color: var(--nbw-muted); font-size: 11px; }
-.nbw-inline-error { color: #c32f41; }
-.nbw-root[data-theme="dark"] .nbw-inline-error { color: #ff9ca9; }
-.nbw-inline-error button { padding: 0 0 0 4px; border: 0; background: transparent; color: inherit; font-size: inherit; font-weight: 700; text-decoration: underline; }
+.nbw-stream-note { flex: none; padding: 8px 18px; border-bottom: 1px solid var(--nbw-border); background: var(--nbw-surface); color: var(--nbw-muted); font-size: 11px; }
+.nbw-stale-retry { display: block; width: 100%; padding: 9px 17px; border: 0; background: var(--nbw-surface); color: var(--nbw-accent); font-size: 11px; font-weight: 700; text-align: left; text-decoration: underline; }
+.nbw-toaster { position: fixed; top: 16px; right: 16px; z-index: 3000; display: grid; gap: 9px; width: min(390px, calc(100vw - 32px)); pointer-events: none; }
+.nbw-toast { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--nbw-border); border-radius: 10px; background: var(--nbw-bg); color: var(--nbw-text); box-shadow: var(--nbw-shadow); pointer-events: auto; animation: nbw-content-in .2s ease-out both; }
+.nbw-toast-icon { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #c32f41; color: #fff; font-size: 13px; font-weight: 800; }
+.nbw-toast-copy { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.nbw-toast-copy strong { display: block; font-size: 12px; font-weight: 700; line-height: 1.4; }
+.nbw-toast-copy p { margin: 3px 0 0; color: var(--nbw-muted); font-size: 12px; line-height: 1.45; }
+.nbw-toast-close { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--nbw-muted); font-size: 20px; line-height: 1; }
+.nbw-toast-close:hover { background: var(--nbw-surface); color: var(--nbw-text); }
 .nbw-status { display: grid; justify-items: center; align-content: center; height: 100%; min-height: 180px; padding: 25px; text-align: center; animation: nbw-content-in .2s ease-out both; }
 .nbw-status-icon { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 11px; border-radius: 50%; background: var(--nbw-surface); color: var(--nbw-muted); font-size: 23px; font-weight: 700; }
 .nbw-status strong { font-size: 13px; font-weight: 650; }
@@ -144,6 +151,7 @@
 @keyframes nbw-dialog-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes nbw-dialog-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(8px) scale(.985); } }
 @media (max-width: 560px) {
+  .nbw-toaster { top: 12px; right: 12px; width: calc(100vw - 24px); }
   .nbw-popover { position: fixed; top: 64px; right: 12px; left: 12px; width: auto; height: calc(100dvh - 76px); }
   .nbw-overlay { padding: 8px; }
   .nbw-dialog { height: calc(100dvh - 16px); }

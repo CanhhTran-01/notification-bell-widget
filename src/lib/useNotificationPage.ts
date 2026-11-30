@@ -18,6 +18,7 @@ export function useNotificationPage(
   pageSize: number,
   retry: number,
   revision: number,
+  reportError: (error: unknown, operation: string, group?: string) => void,
 ): Omit<PageState, 'queryKey' | 'requestKey'> {
   const queryKey = JSON.stringify([apiBaseUrl, recipientId, unreadOnly, pageNumber, pageSize])
   const requestKey = JSON.stringify([queryKey, retry, revision])
@@ -28,7 +29,7 @@ export function useNotificationPage(
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     const startedAt = performance.now()
 
-    function settle(next: PageState) {
+    function settle(next: (previous: PageState) => PageState) {
       // Keep each loading transition visible long enough to avoid a flash.
       const delay = Math.max(0, 220 - (performance.now() - startedAt))
       settleTimer = setTimeout(() => {
@@ -38,17 +39,30 @@ export function useNotificationPage(
 
     void getNotifications(apiBaseUrl, recipientId, { unreadOnly, pageNumber, pageSize, signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) settle({ queryKey, requestKey, status: 'success', data, error: null })
+        if (!controller.signal.aborted) {
+          const seen = new Set<string>()
+          const content = data.content.filter((item) => {
+            if (seen.has(item.id)) return false
+            seen.add(item.id)
+            return true
+          })
+          settle(() => ({ queryKey, requestKey, status: 'success', data: { ...data, content }, error: null }))
+        }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          settle({ queryKey, requestKey, status: 'error', data: null, error: error instanceof Error ? error.message : 'Không thể tải thông báo.' })
+          reportError(error, pageSize === 20 ? 'Tải lịch sử thông báo' : 'Tải thông báo', revision > 0 ? 'refresh' : undefined)
+          settle((previous) => ({
+            queryKey, requestKey, status: 'error',
+            data: previous.queryKey === queryKey ? previous.data : null,
+            error: 'Vui lòng thử lại.',
+          }))
         }
       })
     return () => { controller.abort(); clearTimeout(settleTimer) }
-  }, [apiBaseUrl, recipientId, unreadOnly, pageNumber, pageSize, retry, revision, queryKey, requestKey])
+  }, [apiBaseUrl, recipientId, unreadOnly, pageNumber, pageSize, retry, revision, queryKey, requestKey, reportError])
 
   if (state.requestKey === requestKey) return state
   if (state.queryKey === queryKey && state.data !== null) return { status: 'refreshing', data: state.data, error: null }
-  return { status: 'loading', data: state.data, error: null }
+  return { status: 'loading', data: null, error: null }
 }

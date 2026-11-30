@@ -16,7 +16,7 @@
     },
     "./styles.css": "./dist/styles.css"
   },
-  "files": ["dist"],
+  "files": ["dist", "docs"],
   "sideEffects": ["**/*.css"],
   "scripts": {
     "dev": "vite",

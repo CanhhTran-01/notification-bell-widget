@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getAction } from './api'
 import { useNotificationContext } from './context'
+import { eventLabel } from './eventTypes'
 import { useNotificationPage } from './useNotificationPage'
 import type { NotificationItem } from './types'
 
@@ -31,7 +32,7 @@ function displayText(value: unknown): string | null {
 }
 
 function NotificationRow({ item, busy, onSelect }: { item: NotificationItem; busy: boolean; onSelect: (item: NotificationItem) => void }) {
-  const title = displayText(item.payload?.title) || displayText(item.eventType)?.replaceAll('_', ' ') || 'Thông báo mới'
+  const title = displayText(item.payload?.title) || eventLabel(item.eventType)
   const message = displayText(item.payload?.message) || 'Có thông báo dành cho bạn.'
 
   return (
@@ -63,7 +64,7 @@ function LoadingSkeleton({ rows = 6 }: { rows?: number }) {
 }
 
 function StatusBlock({ kind, message, onRetry }: { kind: 'empty' | 'error'; message?: string | null; onRetry?: () => void }) {
-  return <div className={`nbw-status nbw-status-${kind}`} role={kind === 'error' ? 'alert' : undefined}>
+  return <div className={`nbw-status nbw-status-${kind}`}>
     <span className="nbw-status-icon" aria-hidden="true">{kind === 'empty' ? <BellIcon /> : '!'}</span>
     <strong>{kind === 'empty' ? 'Chưa có thông báo' : 'Không thể tải thông báo'}</strong>
     <p>{message || (kind === 'empty' ? 'Thông báo mới sẽ xuất hiện tại đây.' : 'Vui lòng thử lại sau ít phút.')}</p>
@@ -72,11 +73,14 @@ function StatusBlock({ kind, message, onRetry }: { kind: 'empty' | 'error'; mess
 }
 
 function Feed({ tab, pageNumber, pageSize, onSelect, busyId }: { tab: Tab; pageNumber: number; pageSize: number; onSelect: (item: NotificationItem) => void; busyId: string | null }) {
-  const { apiBaseUrl, recipientId, revision } = useNotificationContext()
+  const { apiBaseUrl, recipientId, revision, reportError } = useNotificationContext()
   const [retry, setRetry] = useState(0)
-  const result = useNotificationPage(apiBaseUrl, recipientId, tab === 'unread', pageNumber, pageSize, retry, revision)
+  const result = useNotificationPage(apiBaseUrl, recipientId, tab === 'unread', pageNumber, pageSize, retry, revision, reportError)
   return <div className={`nbw-feed${result.status === 'refreshing' ? ' nbw-feed-refreshing' : ''}`} aria-busy={result.status === 'loading' || result.status === 'refreshing'}>
-    {result.status === 'loading' ? <LoadingSkeleton /> : result.status === 'error' ? <StatusBlock kind="error" message={result.error} onRetry={() => setRetry((value) => value + 1)} /> : result.data?.content.length ? <div className="nbw-list">{result.data.content.map((item) => <NotificationRow key={item.id} item={item} busy={busyId === item.id} onSelect={onSelect} />)}</div> : <StatusBlock kind="empty" message={tab === 'unread' ? 'Bạn đã xem hết các thông báo chưa đọc.' : undefined} />}
+    {result.status === 'loading' ? <LoadingSkeleton /> : result.status === 'error' && !result.data?.content.length ? <StatusBlock kind="error" message={result.error} onRetry={() => setRetry((value) => value + 1)} /> : <>
+      {result.status === 'error' && <button type="button" className="nbw-stale-retry" onClick={() => setRetry((value) => value + 1)}>Thử tải lại danh sách</button>}
+      {result.data?.content.length ? <div className="nbw-list">{result.data.content.map((item) => <NotificationRow key={item.id} item={item} busy={busyId === item.id} onSelect={onSelect} />)}</div> : <StatusBlock kind="empty" message={tab === 'unread' ? 'Bạn đã xem hết các thông báo chưa đọc.' : undefined} />}
+    </>}
   </div>
 }
 
@@ -99,7 +103,6 @@ function HistoryDialog({ onClose, tab, onTabChange, fontFamily }: { onClose: () 
   const pageNumber = location.revision === context.revision ? location.pageNumber : 0
   const [busyId, setBusyId] = useState<string | null>(null)
   const [readAllBusy, setReadAllBusy] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
@@ -107,7 +110,7 @@ function HistoryDialog({ onClose, tab, onTabChange, fontFamily }: { onClose: () 
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const closingRef = useRef(false)
   const [retry, setRetry] = useState(0)
-  const result = useNotificationPage(context.apiBaseUrl, context.recipientId, tab === 'unread', pageNumber, 20, retry, context.revision)
+  const result = useNotificationPage(context.apiBaseUrl, context.recipientId, tab === 'unread', pageNumber, 20, retry, context.revision, context.reportError)
 
   const requestClose = useCallback(() => {
     if (closingRef.current) return
@@ -147,29 +150,29 @@ function HistoryDialog({ onClose, tab, onTabChange, fontFamily }: { onClose: () 
 
   async function selectItem(item: NotificationItem) {
     if (busyId) return
-    setActionError(null)
     setBusyId(item.id)
+    let operation = 'Đánh dấu đã đọc'
     try {
       if (!item.isRead) await context.markRead(item.id)
+      operation = 'Mở nội dung thông báo'
       const action = getAction(item.payload)
       if (action && context.onNavigate) await context.onNavigate(action)
       if (action && context.onNavigate) requestClose()
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không thể mở thông báo.')
+      context.reportError(error, operation)
     } finally {
       setBusyId(null)
     }
   }
 
   async function readAll() {
-    setActionError(null)
     setReadAllBusy(true)
     try { await context.markAllRead() } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không thể cập nhật thông báo.')
+      context.reportError(error, 'Đánh dấu tất cả đã đọc')
     } finally { setReadAllBusy(false) }
   }
 
-  function changeTab(value: Tab) { onTabChange(value); setLocation({ revision: context.revision, pageNumber: 0 }); setActionError(null) }
+  function changeTab(value: Tab) { onTabChange(value); setLocation({ revision: context.revision, pageNumber: 0 }) }
   function changePage(value: number) { setLocation({ revision: context.revision, pageNumber: value }) }
 
   const page = result.data?.page
@@ -182,10 +185,12 @@ function HistoryDialog({ onClose, tab, onTabChange, fontFamily }: { onClose: () 
             <button ref={closeRef} type="button" className="nbw-icon-button nbw-close" onClick={requestClose} aria-label="Đóng lịch sử"><CloseIcon /></button>
           </div>
           <div className="nbw-dialog-tools"><Tabs value={tab} onChange={changeTab} /><ReadAllButton onClick={readAll} busy={readAllBusy} /></div>
-          {actionError && <div className="nbw-inline-error" role="alert">{actionError}</div>}
           <div ref={contentRef} className="nbw-dialog-content" aria-busy={result.status === 'loading' || result.status === 'refreshing'}>
             <div className={`nbw-feed${result.status === 'refreshing' ? ' nbw-feed-refreshing' : ''}`}>
-              {result.status === 'loading' ? <LoadingSkeleton rows={8} /> : result.status === 'error' ? <StatusBlock kind="error" message={result.error} onRetry={() => setRetry((value) => value + 1)} /> : result.data?.content.length ? <div className="nbw-list">{result.data.content.map((item) => <NotificationRow key={item.id} item={item} busy={busyId === item.id} onSelect={selectItem} />)}</div> : <StatusBlock kind="empty" message={tab === 'unread' ? 'Bạn đã xem hết các thông báo chưa đọc.' : undefined} />}
+              {result.status === 'loading' ? <LoadingSkeleton rows={8} /> : result.status === 'error' && !result.data?.content.length ? <StatusBlock kind="error" message={result.error} onRetry={() => setRetry((value) => value + 1)} /> : <>
+                {result.status === 'error' && <button type="button" className="nbw-stale-retry" onClick={() => setRetry((value) => value + 1)}>Thử tải lại lịch sử</button>}
+                {result.data?.content.length ? <div className="nbw-list">{result.data.content.map((item) => <NotificationRow key={item.id} item={item} busy={busyId === item.id} onSelect={selectItem} />)}</div> : <StatusBlock kind="empty" message={tab === 'unread' ? 'Bạn đã xem hết các thông báo chưa đọc.' : undefined} />}
+              </>}
             </div>
           </div>
           <div className="nbw-dialog-footer">
@@ -210,35 +215,32 @@ function Popover({ open, onHistory }: { open: boolean; onHistory: () => void }) 
   const [tab, setTab] = useState<Tab>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [readAllBusy, setReadAllBusy] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
 
   async function selectItem(item: NotificationItem) {
     if (busyId) return
-    setActionError(null)
     setBusyId(item.id)
+    let operation = 'Đánh dấu đã đọc'
     try {
       if (!item.isRead) await context.markRead(item.id)
+      operation = 'Mở nội dung thông báo'
       const action = getAction(item.payload)
       if (action && context.onNavigate) await context.onNavigate(action)
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không thể mở thông báo.')
+      context.reportError(error, operation)
     } finally { setBusyId(null) }
   }
 
   async function readAll() {
-    setActionError(null)
     setReadAllBusy(true)
     try { await context.markAllRead() } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không thể cập nhật thông báo.')
+      context.reportError(error, 'Đánh dấu tất cả đã đọc')
     } finally { setReadAllBusy(false) }
   }
 
   return <section className="nbw-popover" data-state={open ? 'open' : 'closing'} role="dialog" aria-label="Thông báo" inert={!open}>
-    <div className="nbw-popover-head"><h2>Thông báo</h2><span className="nbw-count-pill">{context.countStatus === 'success' ? `${context.unreadCount} chưa đọc` : context.countStatus === 'loading' ? 'Đang tải' : 'Chưa đồng bộ'}</span></div>
+    <div className="nbw-popover-head"><h2>Thông báo</h2><span className="nbw-count-pill">{context.unreadCount !== null ? `${context.unreadCount} chưa đọc` : context.countStatus === 'loading' ? 'Đang tải' : 'Chưa đồng bộ'}{context.countStatus === 'error' && <button type="button" className="nbw-count-retry" onClick={context.refresh}>Thử lại</button>}</span></div>
     <div className="nbw-popover-tools"><Tabs value={tab} onChange={setTab} /><ReadAllButton onClick={readAll} busy={readAllBusy} /></div>
-    {context.countError && <div className="nbw-inline-error" role="alert">Không tải được số chưa đọc. <button type="button" onClick={context.refresh}>Thử lại</button></div>}
     {context.streamStatus === 'reconnecting' && <div className="nbw-stream-note">Đang kết nối lại thời gian thực.</div>}
-    {actionError && <div className="nbw-inline-error" role="alert">{actionError}</div>}
     <div className="nbw-popover-content"><Feed tab={tab} pageNumber={0} pageSize={8} onSelect={selectItem} busyId={busyId} /></div>
     <button type="button" className="nbw-history-link" onClick={onHistory}>Xem thông báo trước đó <ArrowIcon /></button>
   </section>
@@ -279,10 +281,10 @@ function BellSession() {
   return <>
     <div className="nbw-root" data-theme={context.theme}>
       <div className="nbw-anchor" ref={rootRef}>
-        <button ref={bellRef} type="button" className="nbw-bell" aria-label={`Thông báo${context.countStatus === 'success' ? `, ${context.unreadCount} chưa đọc` : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => changeOpen(!open)} disabled={!context.recipientId}>
+        <button ref={bellRef} type="button" className="nbw-bell" aria-label={`Thông báo${context.unreadCount !== null ? `, ${context.unreadCount} chưa đọc` : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => changeOpen(!open)} disabled={!context.recipientId}>
           <span className="nbw-bell-glyph"><BellIcon /></span>
           {context.countStatus === 'loading' && <span className="nbw-badge-skeleton nbw-shimmer" aria-hidden="true" />}
-          {context.countStatus === 'success' && context.unreadCount > 0 && <span key={context.unreadCount} className="nbw-badge">{context.unreadCount > 99 ? '99+' : context.unreadCount}</span>}
+          {context.unreadCount !== null && context.unreadCount > 0 && <span key={context.unreadCount} className="nbw-badge">{context.unreadCount > 99 ? '99+' : context.unreadCount}</span>}
           {context.countStatus === 'error' && <span className="nbw-badge-error" aria-hidden="true" />}
         </button>
         {popoverMounted && <Popover open={open} onHistory={() => { setHistoryFontFamily(bellRef.current ? getComputedStyle(bellRef.current).fontFamily : undefined); changeOpen(false); setHistoryTab('all'); setHistoryOpen(true) }} />}
