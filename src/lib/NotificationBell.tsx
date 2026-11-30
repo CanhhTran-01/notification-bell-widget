@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getAction } from './api'
 import { useNotificationContext } from './context'
 import { eventLabel } from './eventTypes'
 import { useNotificationPage } from './useNotificationPage'
@@ -155,9 +154,10 @@ function HistoryDialog({ onClose, tab, onTabChange, fontFamily }: { onClose: () 
     try {
       if (!item.isRead) await context.markRead(item.id)
       operation = 'Mở nội dung thông báo'
-      const action = getAction(item.payload)
-      if (action && context.onNavigate) await context.onNavigate(action)
-      if (action && context.onNavigate) requestClose()
+      if (context.onNotificationClick) {
+        await context.onNotificationClick(item.isRead ? item : { ...item, isRead: true })
+        requestClose()
+      }
     } catch (error) {
       context.reportError(error, operation)
     } finally {
@@ -223,8 +223,7 @@ function Popover({ open, onHistory }: { open: boolean; onHistory: () => void }) 
     try {
       if (!item.isRead) await context.markRead(item.id)
       operation = 'Mở nội dung thông báo'
-      const action = getAction(item.payload)
-      if (action && context.onNavigate) await context.onNavigate(action)
+      if (context.onNotificationClick) await context.onNotificationClick(item.isRead ? item : { ...item, isRead: true })
     } catch (error) {
       context.reportError(error, operation)
     } finally { setBusyId(null) }

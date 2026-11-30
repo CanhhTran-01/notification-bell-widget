@@ -32,7 +32,7 @@ export function NotificationProvider(props: NotificationProviderProps) {
   return <NotificationProviderSession key={key} {...props} />
 }
 
-function NotificationProviderSession({ apiBaseUrl: baseUrl, recipientId: userId, theme = 'light', onNavigate, onError, children }: NotificationProviderProps) {
+function NotificationProviderSession({ apiBaseUrl: baseUrl, recipientId: userId, theme = 'light', onNotificationClick, onError, children }: NotificationProviderProps) {
   const apiBaseUrl = baseUrl.trim().replace(/\/+$/, '')
   const recipientId = userId.trim()
   const sessionKey = `${apiBaseUrl}\u0000${recipientId}`
@@ -181,7 +181,7 @@ function NotificationProviderSession({ apiBaseUrl: baseUrl, recipientId: userId,
   const revision = revisionState.key === sessionKey ? revisionState.value : 0
 
   return <NotificationContext.Provider value={{
-    apiBaseUrl, recipientId, theme, onNavigate,
+    apiBaseUrl, recipientId, theme, onNotificationClick,
     unreadCount: currentBadge.count, countStatus: currentBadge.status,
     streamStatus: currentStream, revision, refresh, markRead, markAllRead, reportError,
   }}>

@@ -1,11 +1,11 @@
 import { createContext, useContext } from 'react'
-import type { NotificationAction, NotificationTheme } from './types'
+import type { NotificationItem, NotificationTheme } from './types'
 
 export interface NotificationContextValue {
   apiBaseUrl: string
   recipientId: string
   theme: NotificationTheme
-  onNavigate?: (action: NotificationAction) => void | Promise<void>
+  onNotificationClick?: (notification: NotificationItem) => void | Promise<void>
   unreadCount: number | null
   countStatus: 'idle' | 'loading' | 'success' | 'error'
   streamStatus: 'idle' | 'connecting' | 'live' | 'reconnecting' | 'unsupported'

@@ -4,8 +4,8 @@ export { NotificationProvider } from './NotificationProvider'
 export { NotificationBell } from './NotificationBell'
 export { NOTIFICATION_EVENT_LABELS } from './eventTypes'
 export { formatNotificationError } from './errors'
+export { getNotificationTarget } from './target'
 export type {
-  NotificationAction,
   NotificationError,
   NotificationEventType,
   NotificationItem,
@@ -13,5 +13,6 @@ export type {
   NotificationPageInfo,
   NotificationPayload,
   NotificationProviderProps,
+  NotificationTarget,
   NotificationTheme,
 } from './types'

@@ -1,4 +1,4 @@
-import type { NotificationAction, NotificationItem, NotificationPage, NotificationPayload } from './types'
+import type { NotificationItem, NotificationPage, NotificationPayload } from './types'
 import { NotificationRequestError } from './errors'
 
 type RecordValue = Record<string, unknown>
@@ -30,12 +30,6 @@ function normalizeNotification(value: unknown): NotificationItem | null {
     sentAt: asString(value.sentAt),
     readAt: asString(value.readAt),
   }
-}
-
-export function getAction(payload: NotificationPayload | null): NotificationAction | null {
-  const action = payload?.action
-  if (!isRecord(action) || !asString(action.type)) return null
-  return action as NotificationAction
 }
 
 export function notificationBaseUrl(apiBaseUrl: string): string {

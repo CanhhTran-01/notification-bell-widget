@@ -17,7 +17,7 @@ const notifications = Array.from({ length: 23 }, (_, index) => ({
   payload: index === 4 ? {} : index === 5 ? null : {
     title: index === 0 ? 'Khóa học của bạn' : index === 1 ? 'Chào mừng bạn!' : `Thông báo số ${index + 1}`,
     message: index === 0 ? 'Bạn đã được ghi danh vào khóa học Java.' : 'Nội dung thông báo dành cho bạn trong ứng dụng.',
-    ...(index === 0 ? { action: { type: 'OPEN_COURSE', params: { courseId: 'course-123' } } } : {}),
+    ...(index === 0 ? { action: { type: 'COURSE', entityId: 'course-123' } } : {}),
   },
   createdAt: localDateTime(new Date(Date.now() - index * 3_600_000)),
   sentAt: null,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { NotificationBell, NotificationProvider } from './lib'
-import type { NotificationAction, NotificationTheme } from './lib'
+import { getNotificationTarget, NotificationBell, NotificationProvider } from './lib'
+import type { NotificationItem, NotificationTheme } from './lib'
 import './demo.css'
 
 function SunIcon() {
@@ -18,29 +18,29 @@ function App() {
   const [baseUrl, setBaseUrl] = useState('/api/v1')
   const [recipient, setRecipient] = useState('demo-user')
   const [theme, setTheme] = useState<NotificationTheme>('light')
-  const [lastAction, setLastAction] = useState<NotificationAction | null>(null)
+  const [lastNotification, setLastNotification] = useState<NotificationItem | null>(null)
   const [previewRoute, setPreviewRoute] = useState<string | null>(null)
 
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#11161e' : '#e6eaf0')
   }, [theme])
 
-  function handleNavigate(action: NotificationAction) {
-    setLastAction(action)
-    const courseId = action.params?.courseId
-    setPreviewRoute(action.type === 'OPEN_COURSE' && typeof courseId === 'string' && courseId
-      ? `/courses/${encodeURIComponent(courseId)}` : null)
+  function handleNotificationClick(notification: NotificationItem) {
+    setLastNotification(notification)
+    const target = getNotificationTarget(notification)
+    setPreviewRoute(target?.type === 'COURSE'
+      ? `/courses/${encodeURIComponent(target.entityId)}` : null)
   }
 
   function applySettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBaseUrl(draftBaseUrl.trim() || '/api/v1')
     setRecipient(draftRecipient.trim())
-    setLastAction(null)
+    setLastNotification(null)
     setPreviewRoute(null)
   }
 
-  return <NotificationProvider apiBaseUrl={baseUrl} recipientId={recipient} theme={theme} onNavigate={handleNavigate}>
+  return <NotificationProvider apiBaseUrl={baseUrl} recipientId={recipient} theme={theme} onNotificationClick={handleNotificationClick}>
     <div className="demo-shell" data-theme={theme}>
       <header className="demo-header">
         <div className="demo-header-inner">
@@ -72,9 +72,9 @@ function App() {
           </section>
 
           <section className="demo-panel" aria-labelledby="demo-action-title">
-            <div className="demo-panel-heading"><h2 id="demo-action-title">Action từ widget</h2><p>Chọn thông báo có action để xem dữ liệu gửi tới ứng dụng chủ.</p></div>
-            {lastAction ? <div className="demo-action-result"><pre>{JSON.stringify(lastAction, null, 2)}</pre><p>{previewRoute ? <>Route mẫu: <strong>{previewRoute}</strong></> : 'Demo chưa ánh xạ loại action này.'}</p></div> : <div className="demo-action-empty">Chưa có action nào được chọn.</div>}
-            <p className="demo-panel-note">Demo ánh xạ <code>OPEN_COURSE</code> sang <code>/courses/:courseId</code>. Project nhúng tự xử lý điều hướng của mình.</p>
+            <div className="demo-panel-heading"><h2 id="demo-action-title">Callback từ widget</h2><p>Chọn thông báo để xem dữ liệu gửi tới ứng dụng chủ sau khi đánh dấu đã đọc.</p></div>
+            {lastNotification ? <div className="demo-action-result"><pre>{JSON.stringify(lastNotification, null, 2)}</pre><p>{previewRoute ? <>Route mẫu: <strong>{previewRoute}</strong></> : 'Demo chưa ánh xạ đích của thông báo này.'}</p></div> : <div className="demo-action-empty">Chưa có thông báo nào được chọn.</div>}
+            <p className="demo-panel-note">Demo ánh xạ <code>action.type=COURSE</code> và <code>entityId</code> sang <code>/courses/:entityId</code>. Project nhúng dùng router của mình để điều hướng; demo chỉ hiển thị route dự kiến.</p>
           </section>
         </div>
         <p className="demo-help">Chưa có backend? Chạy <code>npm run mock:api</code> và <code>npm run dev:mock</code> ở hai terminal để thử với dữ liệu mẫu.</p>

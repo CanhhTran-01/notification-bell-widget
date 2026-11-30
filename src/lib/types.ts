@@ -27,10 +27,9 @@ export interface NotificationError {
   operation: string
 }
 
-export interface NotificationAction {
+export interface NotificationTarget {
   type: string
-  params?: Record<string, unknown>
-  [key: string]: unknown
+  entityId: string
 }
 
 export interface NotificationPayload {
@@ -66,7 +65,7 @@ export interface NotificationProviderProps {
   apiBaseUrl: string
   recipientId: string
   theme?: NotificationTheme
-  onNavigate?: (action: NotificationAction) => void | Promise<void>
+  onNotificationClick?: (notification: NotificationItem) => void | Promise<void>
   onError?: (error: NotificationError) => void
   children: ReactNode
 }
